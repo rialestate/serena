@@ -12,7 +12,8 @@ from sensai.util.logging import LogTime
 from solidlsp import ls_types
 from solidlsp.ls import LanguageServerDependencyProviderSinglePath, SolidLanguageServer
 from solidlsp.ls_exceptions import SolidLSPException
-from solidlsp.lsp_protocol_handler.lsp_types import InitializeResult, TextDocumentSyncKind
+from solidlsp.ls_utils import PathUtils
+from solidlsp.lsp_protocol_handler.lsp_types import InitializeResult, Location, TextDocumentSyncKind
 
 from .common import RuntimeDependency, RuntimeDependencyCollection, build_npm_install_command
 from .typescript_language_server import TypeScriptLanguageServer
@@ -104,3 +105,34 @@ class TsgoLanguageServer(TypeScriptLanguageServer):
     def _pull_text_document_diagnostics(self, uri: str) -> list[ls_types.Diagnostic] | None:
         # tsc --lsp answers textDocument/diagnostic itself and has no typescript.tsserverRequest command to forward to
         return SolidLanguageServer._pull_text_document_diagnostics(self, uri)
+
+    @override
+    def _send_references_request(self, relative_file_path: str, line: int, column: int) -> list[Location] | None:
+        """
+        Requests the references including declarations and removes the location at the queried position,
+        which is expected to be the identifier of the symbol's declaration.
+
+        Unlike tsserver, which only omits definitions, ``tsc --lsp`` also treats import and export specifiers
+        and implementing members as declarations of the symbol, so a request without declarations would omit them.
+        """
+        uri = self._resolve_file_uri(relative_file_path)
+        locations = self.server.send.references(
+            {
+                "textDocument": {"uri": uri},
+                "position": {"line": line, "character": column},
+                "context": {"includeDeclaration": True},
+            }
+        )
+        if locations is None:
+            return None
+        return [location for location in locations if not self._is_location_at_position(location, uri, line, column)]
+
+    @staticmethod
+    def _is_location_at_position(location: Location, uri: str, line: int, column: int) -> bool:
+        """
+        :return: whether the location lies in the file with the given URI and its range contains the given position
+        """
+        if os.path.normcase(PathUtils.uri_to_path(location["uri"])) != os.path.normcase(PathUtils.uri_to_path(uri)):
+            return False
+        start, end = location["range"]["start"], location["range"]["end"]
+        return (start["line"], start["character"]) <= (line, column) <= (end["line"], end["character"])
