@@ -39,13 +39,20 @@ Status of the `main` branch. Changes prior to the next official version change w
     language servers are stopped or restarted
   - Fix: the default connection prompt made some agents call `initial_instructions` again for every new task in a
     conversation, although the Serena Instructions Manual was still in context (#2293)
+  - `ext` facade (`ExternalProjectContextManager`) now auto-registers a project if a path is given and an 
+    associated `project.yml` is present. 
 
 * JetBrains:
   - Fix: When applying a non-symbolic edit, do not raise a post-edit exception during IDE file refresh
     if the IDE's plugin server is not reachable.
 
 * Language Servers:
+  - Fix: skip directories when discovering Astro source files (#2314)
   - Fix: `find_implementations` can now find TypeScript interface implementations in Vue projects (#2218)
+  - Fix: Nix `replace_symbol_body` deleted a binding's trailing semicolon. The symbol range was extended to
+    include the `;`, but the body (what `find_symbol` shows) was not, so writing back a body in the shape
+    shown removed it, and the tool still returned `OK`. Expressions that merely end before a binding's `;`
+    (e.g. the lambda in `f = x: x;`) no longer take the semicolon either.
   - Fix: detect Elixir installed via a Windows batch launcher
   - Fix: a language server process that exited while its child processes kept running (e.g. after being
     killed) was still considered running, so it was not restarted and the next request hung until the
@@ -414,7 +421,6 @@ Status of the `main` branch. Changes prior to the next official version change w
     1.2.0 answers with the import edits (measured on the Python test repo: the two absolute importers of a
     renamed module; a relative import of it, `from .models import`, is not rewritten by either)
   - The Python servers (pyright, basedpyright, ty, pyrefly) and the TypeScript server advertise the
-    `workspace.fileOperations` (willRename/didRename) client capability.
     `textDocument.typeHierarchy` client capability.
   - Extensionless scripts are routed to their language by the shebang line (`#!/usr/bin/env python3`,
     `#!/bin/bash`, ...): `FilenameMatcher.is_relevant_file(path)` sniffs an existing file without an extension for
@@ -422,6 +428,8 @@ Status of the `main` branch. Changes prior to the next official version change w
     file gathering, the ignore checks, the language detection — ask it, so `dev`- and `bin/`-style scripts are
     seen by the symbol index and the tools instead of being invisible. `is_relevant_filename` keeps its contract:
     decided by the name alone, no file is read.
+  - The Python servers (pyright, basedpyright, ty, pyrefly) and the TypeScript server also advertise the
+    `workspace.fileOperations` (willRename/didRename) client capability.
   - Fix: TypeScript and VTS now disable automatic type acquisition as intended, while VTS
     preserves explicit user settings across initialization and configuration requests (#1989)
     VTS initialization options now override defaults per top-level key rather than replacing the
